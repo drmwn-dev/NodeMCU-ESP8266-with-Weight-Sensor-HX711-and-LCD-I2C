@@ -1,0 +1,133 @@
+#include <ESP8266WiFi.h>
+#include "HX711.h"
+#include <LiquidCrystal_I2C.h>
+
+// ================= LCD =================
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// ================= HX711 =================
+#define DOUT  D5
+#define CLK   D6
+HX711 scale;
+
+float calibration_factor = -96.35;
+
+// ================= MOVING AVERAGE =================
+#define AVG_WINDOW 10
+long readings[AVG_WINDOW];
+int readIndex = 0;
+long total = 0;
+long average = 0;
+
+// ================= VARIABEL =================
+int grams = 0;
+int harga = 0;
+float ounces = 0;
+float lbs = 0;
+
+// ================= TARE BUTTON =================
+int taree = D4;
+
+// ================= WIFI (tetap, tidak kirim data) =================
+const char* ssid = "DRMWN";
+const char* password = "123456";
+
+// ================= MOVING AVERAGE FUNCTION =================
+long movingAverage(long newValue) {
+  total = total - readings[readIndex];
+  readings[readIndex] = newValue;
+  total = total + readings[readIndex];
+
+  readIndex++;
+  if (readIndex >= AVG_WINDOW) {
+    readIndex = 0;
+  }
+
+  average = total / AVG_WINDOW;
+  return average;
+}
+
+void setup() {
+  Serial.begin(9600);
+
+  lcd.begin();
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Starting...");
+
+  scale.begin(DOUT, CLK);
+  scale.set_scale(calibration_factor);
+  scale.tare();
+
+  pinMode(taree, INPUT_PULLUP);
+
+  delay(1000);
+
+  // WiFi (opsional, tidak dipakai kirim data)
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) {
+    lcd.setCursor(0, 1);
+    lcd.print("WiFi Connecting");
+    delay(500);
+  }
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("WiFi Connected");
+  delay(500);
+  lcd.clear();
+}
+
+void loop() {
+
+  // ====== READ HX711 + SMOOTHING ======
+  long raw = scale.get_units(3);     // baca cepat
+  grams = movingAverage(raw);        // smoothing
+
+  // Filter noise kecil
+  if (grams < 10) {
+    grams = 0;
+  }
+
+  // Konversi (opsional)
+  ounces = grams * 0.035274;
+  lbs    = grams * 0.00220462;
+
+  harga = grams * 10;
+
+  // ====== SERIAL MONITOR ======
+  Serial.print("Berat : ");
+  Serial.print(grams);
+  Serial.println(" gram");
+
+  Serial.print("Harga : ");
+  Serial.print(harga);
+  Serial.println(" rupiah");
+
+  // ====== LCD ======
+  lcd.setCursor(0, 0);
+  lcd.print("Grams  : ");
+  lcd.setCursor(9, 0);
+  lcd.print("     ");
+  lcd.setCursor(9, 0);
+  lcd.print(grams);
+
+  lcd.setCursor(0, 1);
+  lcd.print("Rupiah : ");
+  lcd.setCursor(9, 1);
+  lcd.print("     ");
+  lcd.setCursor(9, 1);
+  lcd.print(harga);
+
+  // ====== MANUAL TARE ======
+  if (digitalRead(taree) == LOW) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Tare...");
+    scale.tare();
+    delay(1000);
+    lcd.clear();
+  }
+
+  delay(500);
+}
