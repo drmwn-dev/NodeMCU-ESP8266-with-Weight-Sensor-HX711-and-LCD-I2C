@@ -3,14 +3,14 @@
 #include <LiquidCrystal_I2C.h>
 
 // ================= LCD =================
-LiquidCrystal_I2C lcd(0x27, 16, 2);
+LiquidCrystal_I2C lcd(0x21, 16, 2);
 
 // ================= HX711 =================
 #define DOUT  D5
 #define CLK   D6
 HX711 scale;
 
-float calibration_factor = -96.35;
+float calibration_factor = -210.00;
 
 // ================= MOVING AVERAGE =================
 #define AVG_WINDOW 10
@@ -50,7 +50,10 @@ long movingAverage(long newValue) {
 void setup() {
   Serial.begin(9600);
 
-  lcd.begin();
+  Wire.begin(D2, D1);   // SDA, SCL ESP8266 (WAJIB)
+
+  lcd.begin(16, 2);
+  lcd.backlight();
   lcd.clear();
   lcd.setCursor(0, 0);
   lcd.print("Starting...");
@@ -63,7 +66,6 @@ void setup() {
 
   delay(1000);
 
-  // WiFi (opsional, tidak dipakai kirim data)
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED) {
     lcd.setCursor(0, 1);
@@ -72,10 +74,7 @@ void setup() {
   }
 
   lcd.clear();
-  lcd.setCursor(0, 0);
-  lcd.print("WiFi Connected");
-  delay(500);
-  lcd.clear();
+
 }
 
 void loop() {
@@ -93,7 +92,7 @@ void loop() {
   ounces = grams * 0.035274;
   lbs    = grams * 0.00220462;
 
-  harga = grams * 10;
+  harga = grams * 100;
 
   // ====== SERIAL MONITOR ======
   Serial.print("Berat : ");
